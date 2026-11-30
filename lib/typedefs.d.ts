@@ -1,74 +1,48 @@
 import '@cap-js/cds-types'
 import type { csn, linked, ref as CdsRef, val as CdsVal } from '@sap/cds'
 import type { Identifier } from './components/identifier'
-import type { Buffer, Path } from './file'
+import type { EntityCSN } from './csn'
+import type { Buffer } from './file'
 
-export namespace resolver {
-    /** Typer resolves CSN references with string path segments, not CQN filters. */
-    export type ref = Omit<CdsRef, 'ref'> & {
-        ref: string[],
-        as?: string
-    }
+export module resolver {
+    type ref = CdsRef
 
     export type PropertyModifier = 'override' | 'declare'
 
-    /**
-     * Central adapter for the linked, inferred and xtended models consumed by typer.
-     * cds-types describes all definition kinds as an intersection; most of those
-     * properties only exist on some kinds, so they must be optional here.
-     * Recursive properties point back to this adapter to retain typer's metadata.
-     * Do not augment cds-types globally or add per-consumer CSN overrides.
-     */
+    // cds-types intersects all definition kinds; their fields are not present on every kind.
+    // Only recursive fields, missing upstream fields and typer metadata are adapted here.
     export type EntityCSN = Omit<Partial<csn.Definition>,
-        'elements' | 'items' | 'keys' | 'type' | 'query' | 'cardinality' | 'kind' | 'on'>
-        & Pick<linked.classes.any_, 'name'> & {
+        'elements' | 'items' | 'keys' | 'type' | 'kind'>
+        & Pick<linked.classes.any_, 'name'>
+        & Pick<csn.EntityElements[string], 'key' | 'notNull'> & {
         elements?: Record<string, EntityCSN>
         items?: EntityCSN
-        /** propagateForeignKeys replaces linked keys with a dictionary. */
         keys?: Record<string, EntityCSN>
         type?: csn.type['type'] | ref
-        /** Linked action parameters have kind 'param', missing from csn.kinds. */
-        kind?: csn.kinds | 'param'
-        cardinality?: Omit<NonNullable<csn.Association['cardinality']>, 'max'> & { max?: number | string }
-        /** Older cds-types predicates intersect strings with expression objects. */
-        on?: csn.Association['on'] | (ref | CdsVal | string)[]
-        key?: csn.EntityElements[string]['key']
-        notNull?: csn.EntityElements[string]['notNull']
+        kind?: csn.kinds | 'param' // linked action parameters are missing from csn.kinds
         parent?: EntityCSN
         actions?: Record<string, OperationCSN>
         operations?: Record<string, OperationCSN>
-        compositions?: Record<string, EntityCSN>
-        params?: Record<string, EntityCSN>
-        returns?: EntityCSN
-        /** Added upstream after cds-types 0.9, which is still a supported peer. */
+        projection?: NonNullable<csn.entity['query']>['SELECT']
+        // doc is missing in the oldest supported cds-types version (0.9).
         doc?: string
-        /** Projection shorthand and linked queries are not fully covered upstream. */
-        projection?: Select
-        query?: Omit<NonNullable<csn.entity['query']>, 'SELECT'> & { SELECT?: Select, from?: ref }
-        /** CSN enum entries wrap explicit values in { val }; absent values use the name. */
-        enum?: Record<string, { val?: string | number | boolean, doc?: EntityCSN['doc'] }>
-        '@singular'?: string,
-        '@plural'?: string,
-        '@mandatory'?: boolean,
-        '@odata.draft.enabled'?: boolean
-        '@cds.external'?: boolean
-        /** Typer-owned metadata, never added to the shared cds-types definitions. */
         _unresolved?: boolean
         isRefNotNull?: boolean
         _targetEntity?: string
-        resolvedType?: string
     }
 
-    /** Only reference sources/columns are inspected by typer. */
-    type Select = Omit<NonNullable<csn.entity['query']>['SELECT'], 'from' | 'columns'> & {
-        from?: ref
-        columns?: (ref | '*')[]
+    export type OperationCSN = EntityCSN & {
+        params?: Record<string, EntityCSN>,
+        returns?: EntityCSN,
+        kind: Extract<csn.kinds, 'action' | 'function'>
     }
 
-    export type OperationCSN = EntityCSN & { kind: Extract<csn.kinds, 'action' | 'function'> }
     export type ProjectionCSN = EntityCSN & Required<Pick<EntityCSN, 'projection'>>
     export type ViewCSN = EntityCSN & Required<Pick<EntityCSN, 'query'>>
-    export type EnumCSN = EntityCSN & Required<Pick<EntityCSN, 'enum'>>
+    export type EnumCSN = EntityCSN & {
+        enum: Record<string, Partial<CdsVal>>,
+        resolvedType?: string
+    }
 
     export type CSN = Omit<csn.CSN, 'definitions'> & {
         definitions: Record<string, EntityCSN>
@@ -94,7 +68,7 @@ export namespace resolver {
         isArray?: boolean,
         type?: string,
         path?: Path,
-        csn?: EntityCSN,
+        csn?: EntityCSNCSN,
         imports?: Path[]
         inner?: TypeResolveInfo,
         structuredType?: {[key: string]: {typeName: string, typeInfo: TypeResolveInfo}}  // FIXME: same as inner?
@@ -102,9 +76,6 @@ export namespace resolver {
         typeName?: string // FIXME: same as plainName?
         inflection?: visitor.Inflection
     }
-
-    /** Invariant after resolving a named model/library type, rather than a builtin or inline type. */
-    export type NamedTypeResolveInfo = TypeResolveInfo & { csn: EntityCSN, path: Path }
 
     /**
      * Custom options to be used during type resolvement
@@ -154,11 +125,15 @@ export namespace resolver {
     }
 }
 
-export namespace util {
-    export type Annotations = Pick<resolver.EntityCSN, 'name' | '@singular' | '@plural'>
+export module util {
+    export type Annotations = {
+        name: string,
+        '@singular'?: string,
+        '@plural'?: string
+    }
 }
 
-export namespace visitor {
+export module visitor {
     export type Inflection = {
         typeName?: string,
         singular: Identifier,
@@ -177,14 +152,14 @@ export namespace visitor {
     }
 }
 
-export namespace traverser {
+export module traverser {
     export type EventPayload = {
-        entity: resolver.EntityCSN,
-        operation: resolver.OperationCSN,
-        aspect: resolver.EntityCSN,
-        type: resolver.EntityCSN,
-        event: resolver.EntityCSN,
-        service: resolver.EntityCSN
+        entity: EntityCSN,
+        operation: OperationCSN,
+        aspect: EntityCSN,
+        type: EntityCSN,
+        event: EntityCSN,
+        service: EntityCSN
     }
 
     export type TraversalEvent = keyof EventPayload
@@ -197,8 +172,8 @@ export namespace traverser {
         (fq: string, definition: EventPayload[T], options?: HandlerOptions) => void
 }
 
-export namespace config {
-    export namespace cli {
+export module config {
+    export module cli {
         export type CLIFlags = 'version' | 'help'
         export type ParameterSchema = {
             [key: string]: {
@@ -217,7 +192,7 @@ export namespace config {
 
         export type ParsedParameters = {
             positional: string[],
-            named: { [key: string]: {
+            named: { [key: keyof RuntimeParameters]: {
                 value: any,
                 isDefault: boolean,
             } }
@@ -255,11 +230,11 @@ export namespace config {
     }
 }
 
-export namespace file {
-    export type Namespace = Record<string, Buffer>
+export module file {
+    export type Namespace = Object<string, Buffer>
 }
 
-export namespace printer {
+export module printer {
     /**
      * Context object containing all data that may be needed for printing TypeScript output.
      * Different printers can use different subsets of this context.
@@ -271,9 +246,9 @@ export namespace printer {
         /** The cleaned name of the aspect */
         clean?: string
         /** Entity CSN definition */
-        entity?: resolver.EntityCSN
+        entity?: EntityCSN
         /** List of ancestor entity infos */
-        ancestorInfos?: resolver.EntityInfo[]
+        ancestorInfos?: EntityInfo[]
         /** Function to derive the aspect function identifier from a name */
         identAspect?: (name: string) => string
         /** The file path, used for qualifying relative references */
