@@ -1,10 +1,9 @@
 import '@cap-js/cds-types'
 import type { csn, linked, ref as CdsRef, val as CdsVal } from '@sap/cds'
 import type { Identifier } from './components/identifier'
-import type { EntityCSN } from './csn'
-import type { Buffer } from './file'
+import type { Buffer, Path } from './file'
 
-export module resolver {
+export namespace resolver {
     type ref = CdsRef
 
     export type PropertyModifier = 'override' | 'declare'
@@ -23,7 +22,10 @@ export module resolver {
         parent?: EntityCSN
         actions?: Record<string, OperationCSN>
         operations?: Record<string, OperationCSN>
-        projection?: NonNullable<csn.entity['query']>['SELECT']
+        enum?: Record<string, Partial<CdsVal>> // enum entries are not declared by csn.type upstream
+        projection?: Omit<NonNullable<csn.entity['query']>['SELECT'], 'columns'> & {
+            columns?: (import('@sap/cds').column_expr | '*')[] // CSN wildcard columns are missing upstream
+        }
         // doc is missing in the oldest supported cds-types version (0.9).
         doc?: string
         // Typer-only context, not properties of the original CSN.
@@ -40,8 +42,7 @@ export module resolver {
 
     export type ProjectionCSN = EntityCSN & Required<Pick<EntityCSN, 'projection'>>
     export type ViewCSN = EntityCSN & Required<Pick<EntityCSN, 'query'>>
-    export type EnumCSN = EntityCSN & {
-        enum: Record<string, Partial<CdsVal>>,
+    export type EnumCSN = EntityCSN & Required<Pick<EntityCSN, 'enum'>> & {
         resolvedType?: string // typer-only resolved scalar type when the enum's type is a reference
     }
 
@@ -67,13 +68,14 @@ export module resolver {
         isInlineDeclaration?: boolean,
         isForeignKeyReference?: boolean,
         isArray?: boolean,
+        itemsType?: TypeResolveInfo,
         type?: string,
         path?: Path,
-        csn?: EntityCSNCSN,
+        csn?: EntityCSN,
         imports?: Path[]
         inner?: TypeResolveInfo,
         structuredType?: {[key: string]: {typeName: string, typeInfo: TypeResolveInfo}}  // FIXME: same as inner?
-        plainName: string,
+        plainName?: string,
         typeName?: string // FIXME: same as plainName?
         inflection?: visitor.Inflection
     }
@@ -126,7 +128,7 @@ export module resolver {
     }
 }
 
-export module util {
+export namespace util {
     export type Annotations = {
         name: string,
         '@singular'?: string,
@@ -134,7 +136,7 @@ export module util {
     }
 }
 
-export module visitor {
+export namespace visitor {
     export type Inflection = {
         typeName?: string,
         singular: Identifier,
@@ -153,14 +155,14 @@ export module visitor {
     }
 }
 
-export module traverser {
+export namespace traverser {
     export type EventPayload = {
-        entity: EntityCSN,
-        operation: OperationCSN,
-        aspect: EntityCSN,
-        type: EntityCSN,
-        event: EntityCSN,
-        service: EntityCSN
+        entity: resolver.EntityCSN,
+        operation: resolver.OperationCSN,
+        aspect: resolver.EntityCSN,
+        type: resolver.EntityCSN,
+        event: resolver.EntityCSN,
+        service: resolver.EntityCSN
     }
 
     export type TraversalEvent = keyof EventPayload
@@ -173,8 +175,9 @@ export module traverser {
         (fq: string, definition: EventPayload[T], options?: HandlerOptions) => void
 }
 
-export module config {
-    export module cli {
+export namespace config {
+    export namespace cli {
+        export type EnrichedParameterSchema = ParameterSchema & { keys: string[] }
         export type CLIFlags = 'version' | 'help'
         export type ParameterSchema = {
             [key: string]: {
@@ -193,7 +196,7 @@ export module config {
 
         export type ParsedParameters = {
             positional: string[],
-            named: { [key: keyof RuntimeParameters]: {
+            named: { [key: string]: {
                 value: any,
                 isDefault: boolean,
             } }
@@ -231,11 +234,11 @@ export module config {
     }
 }
 
-export module file {
-    export type Namespace = Object<string, Buffer>
+export namespace file {
+    export type Namespace = Record<string, Buffer>
 }
 
-export module printer {
+export namespace printer {
     /**
      * Context object containing all data that may be needed for printing TypeScript output.
      * Different printers can use different subsets of this context.
@@ -247,9 +250,9 @@ export module printer {
         /** The cleaned name of the aspect */
         clean?: string
         /** Entity CSN definition */
-        entity?: EntityCSN
+        entity?: resolver.EntityCSN
         /** List of ancestor entity infos */
-        ancestorInfos?: EntityInfo[]
+        ancestorInfos?: resolver.EntityInfo[]
         /** Function to derive the aspect function identifier from a name */
         identAspect?: (name: string) => string
         /** The file path, used for qualifying relative references */

@@ -14,8 +14,12 @@
       "allowJs": true,
       "declaration": true,
       "target": "ESNext",
-      "module": "ESNext",
-      "moduleResolution": "node",
+      "module": "nodenext",
+      "moduleResolution": "nodenext",
+      "paths": {
+        "@sap/cds": ["./node_modules/@cap-js/cds-types/dist/cds-types.d.ts"]
+      },
+      "skipLibCheck": true,
       "outDir": "dist",
       "noEmit": true
     },

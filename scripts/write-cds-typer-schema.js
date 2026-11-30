@@ -36,7 +36,7 @@ function createCdsTyperSchema() {
         properties: {},
     }
 
-    for (const [fname, flag] of Object.entries(cli.flags).filter(
+    for (const [fname, flag] of Object.entries(/** @type {import('../lib/typedefs').config.cli.ParameterSchema} */ (cli.flags)).filter(
         ([name, opts]) => !['version', 'help'].includes(name) && opts.snake === name
     )) {
         /** @type {JsonSchemaProperty} */
