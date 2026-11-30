@@ -26,9 +26,10 @@ export module resolver {
         projection?: NonNullable<csn.entity['query']>['SELECT']
         // doc is missing in the oldest supported cds-types version (0.9).
         doc?: string
+        // Typer-only context, not properties of the original CSN.
         _unresolved?: boolean
-        isRefNotNull?: boolean
-        _targetEntity?: string
+        isRefNotNull?: boolean // nullability inherited by a generated foreign-key element
+        _targetEntity?: string // name of the association/composition target, used for inline enum resolution
     }
 
     export type OperationCSN = EntityCSN & {
@@ -41,7 +42,7 @@ export module resolver {
     export type ViewCSN = EntityCSN & Required<Pick<EntityCSN, 'query'>>
     export type EnumCSN = EntityCSN & {
         enum: Record<string, Partial<CdsVal>>,
-        resolvedType?: string
+        resolvedType?: string // typer-only resolved scalar type when the enum's type is a reference
     }
 
     export type CSN = Omit<csn.CSN, 'definitions'> & {
