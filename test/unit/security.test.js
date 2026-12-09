@@ -105,6 +105,82 @@ describe('Generated code security', () => {
 
     it('should reject executable values in non-string CSN enums', () => {
         assert.throws(() => csnToEnumPairs({ type: 'cds.Integer', enum: { unsafe: { val: '(() => { throw Error() })()' } } }), /Invalid non-string enum value/)
+        for (const value of ['1\n', '1\r', '1\u2028', '1\u2029', '1; globalThis.injected = true', '0x10', '1n', 'Infinity', 'NaN']) {
+            assert.throws(() => csnToEnumPairs({ type: 'cds.Integer64', enum: { unsafe: { val: value } } }), /Invalid non-string enum value/)
+        }
+    })
+
+    it('should preserve compiler-produced numeric literal strings without rounding', () => {
+        configuration.outputDTsFiles = false
+        for (const [type, literal] of [
+            ['Integer64', '9007199254740993'],
+            ['Integer64', '-9007199254740993'],
+            ['Decimal', '12345678901234567890.123456789'],
+            ['Decimal', '1.234567890123456789e+20'],
+            ['Decimal', '+9007199254740993']
+        ]) {
+            const csn = compiler.compileSources({ 'model.cds': `type Precise : ${type} enum { exact = ${literal}; }` })
+            assert.equal(csn.definitions.Precise.enum.exact.val, literal)
+            const token = literal.replace(/^\+/, '')
+            assert.equal(csnToEnumPairs(csn.definitions.Precise)[0][1], token)
+            const linked = cds.linked(csn)
+            const file = new Visitor({ xtended: linked, inferred: linked }).getWriteoutFiles().find(file => file.enums?.data.length)
+            const source = file.toTypeDefs()
+            assert.ok(source.includes(token))
+            const result = ts.transpileModule(source, { reportDiagnostics: true })
+            assert.equal(result.diagnostics.length, 0)
+        }
+    })
+
+    it('should normalize included aspect names and keep malicious includes inert when executed', () => {
+        const malicious = 'AAspect(Base) { static { globalThis["__includeExecuted"] = true } }; return class Other extends Base { //'
+        for (const outputDTsFiles of [false, true]) {
+            configuration.outputDTsFiles = outputDTsFiles
+            for (const name of ['A B', 'class', malicious]) {
+                const delimited = `![${name.replaceAll(']', ']]')}]`
+                const linked = cds.linked(compiler.compileSources({
+                    'model.cds': `aspect A {} aspect ${delimited} : A { shared: String; } entity Books : ${delimited} { key ID: Integer; }`
+                }))
+                const file = new Visitor({ xtended: linked, inferred: linked }).getWriteoutFiles().find(file => file.inflections?.length)
+                const result = ts.transpileModule(file.toTypeDefs(), {
+                    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+                    reportDiagnostics: true
+                })
+                assert.equal(result.diagnostics.length, 0)
+                if (!outputDTsFiles) {
+                    const context = { exports: {}, require: () => ({ Entity: class {} }) }
+                    vm.runInNewContext(result.outputText, context)
+                    assert.equal(typeof context.exports.Book, 'function')
+                    assert.doesNotThrow(() => new context.exports.Book())
+                    assert.equal(context.__includeExecuted, undefined)
+                }
+            }
+        }
+    })
+
+    it('should match qualified inheritance references to collision-aware normalized declarations', () => {
+        configuration.outputDTsFiles = false
+        const linked = cds.linked({ definitions: {
+            'base.Parent': { kind: 'aspect', '@singular': 'A B', elements: {} },
+            'model.Child': { kind: 'aspect', '@singular': 'A B', includes: ['base.Parent'], elements: {} },
+            'model.Books': { kind: 'entity', includes: ['model.Child'], elements: { ID: { key: true, type: 'cds.Integer' } } }
+        } })
+        const files = new Visitor({ xtended: linked, inferred: linked }).getWriteoutFiles()
+        const baseExports = {}
+        for (const namespace of ['base', 'model']) {
+            const file = files.find(file => file.path.asNamespace() === namespace)
+            const result = ts.transpileModule(file.toTypeDefs(), {
+                compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+                reportDiagnostics: true
+            })
+            assert.equal(result.diagnostics.length, 0)
+            const context = {
+                exports: namespace === 'base' ? baseExports : {},
+                require: specifier => specifier.includes('base') ? baseExports : { Entity: class {} }
+            }
+            vm.runInNewContext(result.outputText, context)
+            if (namespace === 'model') assert.doesNotThrow(() => new context.exports.Book())
+        }
     })
 
     it('should preserve raw namespaces in service names, proxy arguments, and CDS lookups', () => {
