@@ -3,7 +3,12 @@
 const path = require('path')
 const { describe, it } = require('node:test')
 const assert = require('assert')
+const fs = require('node:fs/promises')
+const os = require('node:os')
+const { pathToFileURL } = require('node:url')
 const { Buffer, Path, SourceFile } = require('../../lib/file')
+const { configuration } = require('../../lib/config')
+const { Identifier } = require('../../lib/components/identifier')
 
 describe('Buffer Tests', () => {
     const buffer = new Buffer(' ')
@@ -109,4 +114,45 @@ describe('SourceFile Tests', () => {
         sf.addImport(new Path([]))
         assert.strictEqual(sf.getImports().parts.length, impNo + 2)
     })
+
+    for (const targetModuleType of ['cjs', 'esm']) {
+        it(`should preserve service names as data in ${targetModuleType} exports`, async t => {
+            const previousModuleType = configuration.targetModuleType
+            const previousUseEntitiesProxy = configuration.useEntitiesProxy
+            t.after(() => {
+                configuration.targetModuleType = previousModuleType
+                configuration.useEntitiesProxy = previousUseEntitiesProxy
+            })
+            configuration.targetModuleType = targetModuleType
+            configuration.useEntitiesProxy = true
+
+            const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'cds-typer-service-'))
+            t.after(() => fs.rm(directory, { recursive: true, force: true }))
+            // Service-only modules import the proxy helper but never call it.
+            await fs.mkdir(path.join(directory, '_'))
+            await fs.writeFile(path.join(directory, '_', 'index.js'), 'exports.createEntityProxy = () => {}')
+
+            const names = [
+                'my.namespace.SafeService',
+                'my.namespace.Quote\'Service',
+                'evil\', injected: (() => { throw new Error(\'service name executed\') })(), tail: \'.SafeService',
+                'O\'Reilly.SafeService',
+                'quotes\'"\\\n\r\t\u0000\u2028\u2029.SafeService'
+            ]
+            await Promise.all(names.map(async (name, index) => {
+                const sf = new SourceFile('.')
+                sf.addService(name)
+                const filename = path.join(directory, sf.jsPrinter.nameFile(`service-${index}`))
+                await fs.writeFile(filename, sf.toJSExports())
+                const service = targetModuleType === 'cjs'
+                    ? require(filename)
+                    : (await import(pathToFileURL(filename).href)).default
+                assert.strictEqual(service.name, name)
+                if (targetModuleType === 'cjs') {
+                    const exportName = new Identifier(name.split('.').at(-1)).normalised.plain
+                    assert.strictEqual(service[exportName], service)
+                }
+            }))
+        })
+    }
 })
