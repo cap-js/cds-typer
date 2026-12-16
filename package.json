@@ -50,10 +50,10 @@
     "@cap-js/cds-types": "^0",
     "@eslint/js": "^10.0.1",
     "@sap/cds": "^10.0.5",
-    "@stylistic/eslint-plugin": "^5.10.0",
+    "@stylistic/eslint-plugin": "^6.0.1",
     "acorn": "^8.16.0",
     "eslint": "^10",
-    "eslint-plugin-jsdoc": "^64.2.0",
+    "eslint-plugin-jsdoc": "^65.4.8",
     "typescript": "^6.0.3"
   },
   "cds": {
