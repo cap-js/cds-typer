@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   prepare-next-version:
-    uses: cap-js/.github/.github/workflows/prepare-next-version.yml@main
+    uses: cap-js/.github/.github/workflows/prepare-next-version.yml@552da93da8003d7ebd2fdf64e8480902bc961246 # main
     secrets: inherit
     with:
       increment: ${{ github.event.inputs.increment }}
