@@ -19,5 +19,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check changelog
-        uses: cap-js/.github/.github/actions/check-changelog@main
-
+        uses: cap-js/.github/.github/actions/check-changelog@552da93da8003d7ebd2fdf64e8480902bc961246 # main
