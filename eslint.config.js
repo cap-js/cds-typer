@@ -96,6 +96,7 @@ module.exports = (async () => [
             'jsdoc/require-returns': 'off', // lsp can infer this most of the time, turn back on for doc extraction
             'jsdoc/reject-any-type': 'warn',
             'jsdoc/ts-no-empty-object-type': 'off',
+            'jsdoc/ts-ban-ts-comment': 'off',
         }
     }
 ])()
