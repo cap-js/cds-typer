@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   release:
-    uses: cap-js/.github/.github/workflows/release.yml@main
+    uses: cap-js/.github/.github/workflows/release.yml@552da93da8003d7ebd2fdf64e8480902bc961246 # main
     secrets: inherit
     with:
       dry-run: ${{ fromJSON(github.event.inputs.dry-run || 'false') }}
