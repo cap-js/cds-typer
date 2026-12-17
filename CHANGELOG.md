@@ -9,6 +9,15 @@ All notable changes to this project will be documented in this file.
 ### Deprecated
 ### Removed
 ### Fixed
+### Security
+
+## [0.41.2] - 2026-12-17
+
+### Added
+### Changed
+### Deprecated
+### Removed
+### Fixed
 - draft fields (`IsActiveEntity`, `HasActiveEntity`, `HasDraftEntity`, `DraftAdministrativeData_DraftUUID`) are now emitted as direct properties on draft-enabled entities and their composition children
 ### Security
 - Encode model-derived string literals, property accesses, import paths, export aliases, and comments centrally to prevent code injection in generated JavaScript and TypeScript. Validate generated binding identifiers and reject unsafe namespace path components.
