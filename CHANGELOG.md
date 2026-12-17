@@ -9,6 +9,7 @@ All notable changes to this project will be documented in this file.
 ### Deprecated
 ### Removed
 ### Fixed
+- identify standalone CLI compilation before loading plugins so runtime integrations do not require service credentials during type generation
 - draft fields (`IsActiveEntity`, `HasActiveEntity`, `HasDraftEntity`, `DraftAdministrativeData_DraftUUID`) are now emitted as direct properties on draft-enabled entities and their composition children
 ### Security
 - Encode model-derived string literals, property accesses, import paths, export aliases, and comments centrally to prevent code injection in generated JavaScript and TypeScript. Validate generated binding identifiers and reject unsafe namespace path components.
